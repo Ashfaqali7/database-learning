@@ -619,6 +619,619 @@ await queryRunner.dropIndex('users', 'idx_users_email');
 | Partial Index   | Index with condition        | `WHERE active = true`   |
 | Trade-off       | Faster reads, slower writes | Always balance          |
 
+---
 
+# 🚀 **Week 2: Intermediate Database Concepts**
 
+## 🔹 **16. What is a Database Transaction?**
 
+**Answer:**
+A transaction is a **single unit of work** that either **succeeds completely** or **fails completely**.
+It ensures data consistency and integrity.
+
+**ACID Properties:**
+- **Atomicity:** All-or-nothing
+- **Consistency:** Data remains valid
+- **Isolation:** Transactions don't interfere
+- **Durability:** Changes persist
+
+**Example (PostgreSQL):**
+```sql
+BEGIN;
+UPDATE accounts SET balance = balance - 100 WHERE id = 1;
+UPDATE accounts SET balance = balance + 100 WHERE id = 2;
+COMMIT;
+```
+
+---
+
+## 🔹 **17. What is COMMIT and ROLLBACK?**
+
+**Answer:**
+- **COMMIT:** Saves all changes made in the transaction permanently.
+- **ROLLBACK:** Undoes all changes made in the transaction.
+
+**Example:**
+```sql
+BEGIN;
+DELETE FROM users WHERE id = 1;
+-- If something goes wrong
+ROLLBACK;  -- User is not deleted
+-- If everything is fine
+COMMIT;    -- User is deleted
+```
+
+---
+
+## 🔹 **18. What are Isolation Levels in Databases?**
+
+**Answer:**
+Isolation levels control how transactions **interact** with each other.
+
+| Level              | Dirty Reads | Non-Repeatable | Phantom Reads |
+| ------------------ | ----------- | -------------- | ------------- |
+| **Read Uncommitted** | ✅ Allowed   | ✅ Allowed     | ✅ Allowed    |
+| **Read Committed**   | ❌ Prevented | ✅ Allowed     | ✅ Allowed    |
+| **Repeatable Read**  | ❌ Prevented | ❌ Prevented   | ✅ Allowed    |
+| **Serializable**     | ❌ Prevented | ❌ Prevented   | ❌ Prevented  |
+
+**PostgreSQL Default:** Read Committed
+
+---
+
+## 🔹 **19. What is a Lock in a Database?**
+
+**Answer:**
+A lock prevents other transactions from **accessing or modifying** the same data simultaneously.
+
+**Types:**
+- **Shared Lock (S):** Multiple transactions can read
+- **Exclusive Lock (X):** Only one transaction can modify
+
+**Example:**
+```sql
+BEGIN;
+SELECT * FROM users WHERE id = 1 FOR UPDATE;  -- Exclusive lock
+-- Other transactions must wait
+COMMIT;
+```
+
+---
+
+## 🔹 **20. What is a Deadlock?**
+
+**Answer:**
+A deadlock occurs when **two or more transactions** are waiting for each other to release locks, creating a circular dependency.
+
+**Example:**
+- Transaction A locks Table1, waits for Table2
+- Transaction B locks Table2, waits for Table1
+- **Result:** Both transactions hang forever
+
+**Prevention:**
+- Always acquire locks in the **same order**
+- Use **timeout** for lock waits
+- Keep transactions **short**
+
+---
+
+## 🔹 **21. What is a Trigger in PostgreSQL?**
+
+**Answer:**
+A trigger is a **function that automatically executes** when a specific event occurs on a table (INSERT, UPDATE, DELETE).
+
+**Example:**
+```sql
+CREATE OR REPLACE FUNCTION update_timestamp()
+RETURNS TRIGGER AS $$
+BEGIN
+  NEW.updated_at = CURRENT_TIMESTAMP;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER set_timestamp
+  BEFORE UPDATE ON users
+  FOR EACH ROW
+  EXECUTE FUNCTION update_timestamp();
+```
+
+---
+
+## 🔹 **22. What is a Stored Procedure?**
+
+**Answer:**
+A stored procedure is a **precompiled collection of SQL statements** stored in the database that can be executed repeatedly.
+
+**Advantages:**
+- Faster execution
+- Reduced network traffic
+- Code reusability
+- Security
+
+**Example:**
+```sql
+CREATE OR REPLACE PROCEDURE transfer_money(
+  from_account INT,
+  to_account INT,
+  amount DECIMAL
+)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  UPDATE accounts SET balance = balance - amount WHERE id = from_account;
+  UPDATE accounts SET balance = balance + amount WHERE id = to_account;
+  COMMIT;
+END;
+$$;
+```
+
+---
+
+## 🔹 **23. What is a View in PostgreSQL?**
+
+**Answer:**
+A view is a **virtual table** based on the result of a SELECT query.
+It doesn't store data physically but provides a way to simplify complex queries.
+
+**Example:**
+```sql
+CREATE VIEW active_users AS
+SELECT id, name, email
+FROM users
+WHERE active = true;
+```
+
+---
+
+## 🔹 **24. What is a Materialized View?**
+
+**Answer:**
+A materialized view **physically stores** the result of a query, unlike a regular view.
+It's useful for expensive queries that don't change often.
+
+**Example:**
+```sql
+CREATE MATERIALIZED VIEW user_stats AS
+SELECT
+  COUNT(*) as total_users,
+  AVG(age) as avg_age,
+  MAX(created_at) as latest_user
+FROM users;
+
+-- Refresh when needed
+REFRESH MATERIALIZED VIEW user_stats;
+```
+
+---
+
+## 🔹 **25. Difference between View and Materialized View**
+
+| Feature          | View              | Materialized View     |
+| ---------------- | ----------------- | --------------------- |
+| Storage          | No physical data  | Stores data physically |
+| Performance      | Slower (computed) | Faster (pre-computed) |
+| Data Freshness   | Always up-to-date | May be stale           |
+| Updates          | Automatic         | Manual refresh needed  |
+| Use Case         | Simple queries    | Complex aggregations   |
+
+---
+
+# 🚀 **Week 3: Advanced Database Concepts**
+
+## 🔹 **26. What is Database Partitioning?**
+
+**Answer:**
+Partitioning splits a large table into **smaller, more manageable pieces** called partitions, while maintaining the appearance of a single table.
+
+**Types:**
+- **Range Partitioning:** Based on value ranges
+- **List Partitioning:** Based on discrete values
+- **Hash Partitioning:** Even distribution using hash
+
+**Example (Range):**
+```sql
+CREATE TABLE sales (
+  id SERIAL,
+  sale_date DATE,
+  amount DECIMAL
+) PARTITION BY RANGE (sale_date);
+
+CREATE TABLE sales_2023 PARTITION OF sales
+FOR VALUES FROM ('2023-01-01') TO ('2024-01-01');
+```
+
+---
+
+## 🔹 **27. What is Database Sharding?**
+
+**Answer:**
+Sharding splits data across **multiple database servers** (shards).
+Unlike partitioning (same server), sharding uses **different physical servers**.
+
+**Key Concepts:**
+- **Shard Key:** Column used to determine which shard data goes to
+- **Rebalancing:** Redistributing data when adding/removing shards
+- **Cross-shard queries:** Complex and expensive
+
+---
+
+## 🔹 **28. Difference between Partitioning and Sharding**
+
+| Feature       | Partitioning          | Sharding                  |
+| ------------- | --------------------- | ------------------------ |
+| Scope         | Single database       | Multiple databases       |
+| Performance   | Improved query perf   | Horizontal scalability   |
+| Complexity    | Low                   | High                     |
+| Data Location | Same server           | Different servers        |
+| Query Impact  | Transparent           | May require app changes  |
+
+---
+
+## 🔹 **29. What is Caching in Databases?**
+
+**Answer:**
+Caching stores frequently accessed data in **fast storage** (memory/Redis) to reduce database load and improve response times.
+
+**Types:**
+- **Application Cache:** In-memory (Node.js)
+- **Database Cache:** Query result cache
+- **Distributed Cache:** Redis cluster
+
+**Example (Redis with Node.js):**
+```ts
+const cached = await redis.get(`user:${userId}`);
+if (!cached) {
+  const user = await db.query('SELECT * FROM users WHERE id = $1', [userId]);
+  await redis.setex(`user:${userId}`, 3600, JSON.stringify(user));
+  return user;
+}
+return JSON.parse(cached);
+```
+
+---
+
+## 🔹 **30. What is Cache Invalidation?**
+
+**Answer:**
+Cache invalidation removes **stale data** from cache when the underlying data changes.
+
+**Strategies:**
+- **Write-through:** Update cache immediately
+- **Write-behind:** Update cache asynchronously
+- **TTL (Time-to-Live):** Automatic expiration
+
+**Example:**
+```ts
+// When updating user
+await db.query('UPDATE users SET name = $1 WHERE id = $2', [name, userId]);
+await redis.del(`user:${userId}`);  // Invalidate cache
+```
+
+---
+
+## 🔹 **31. What are Isolation Levels in Advanced Databases?**
+
+**Answer:**
+Building on basic isolation levels, advanced databases offer more granular control:
+
+| Level              | Performance | Consistency | Use Case              |
+| ------------------ | ----------- | ----------- | -------------------- |
+| **Read Uncommitted** | Fastest     | Weakest     | Rarely used          |
+| **Read Committed**   | Fast        | Good        | Most applications    |
+| **Repeatable Read**  | Slower      | Strong      | Financial systems    |
+| **Serializable**     | Slowest     | Strongest   | Critical transactions|
+
+**PostgreSQL Specific:**
+- **Read Committed** is default
+- **Serializable** uses predicate locking
+
+---
+
+## 🔹 **32. What is MVCC (Multi-Version Concurrency Control)?**
+
+**Answer:**
+MVCC allows multiple transactions to **read and write** simultaneously without conflicts by maintaining **multiple versions** of data.
+
+**How it works:**
+- Each transaction sees a **snapshot** of the database
+- Writers create new versions instead of modifying existing data
+- Old versions are cleaned up by VACUUM
+
+**Benefits:**
+- Readers never block writers
+- Writers never block readers
+- High concurrency
+
+---
+
+## 🔹 **33. What is Database Replication?**
+
+**Answer:**
+Replication copies data from a **primary database** to one or more **secondary databases** for high availability and read scaling.
+
+**Types:**
+- **Synchronous:** All replicas must confirm writes
+- **Asynchronous:** Primary doesn't wait for replicas
+- **Semi-synchronous:** Some replicas must confirm
+
+**PostgreSQL Example:**
+```sql
+-- On primary
+ALTER SYSTEM SET wal_level = replica;
+ALTER SYSTEM SET max_wal_senders = 3;
+
+-- Create replication user
+CREATE USER replicator REPLICATION LOGIN ENCRYPTED PASSWORD 'password';
+```
+
+---
+
+## 🔹 **34. What is a WAL (Write-Ahead Log)?**
+
+**Answer:**
+WAL is a **log file** that records all changes to the database before they are applied to the actual data files.
+
+**Purpose:**
+- **Crash Recovery:** Replay changes after a crash
+- **Replication:** Send changes to replicas
+- **Point-in-Time Recovery:** Restore to any point in time
+
+**How it works:**
+1. Write change to WAL
+2. Apply change to memory
+3. Flush to disk periodically
+
+---
+
+## 🔹 **35. What is Database Backup and Recovery?**
+
+**Answer:**
+Backup creates copies of data for disaster recovery.
+Recovery restores data from backups.
+
+**Backup Types:**
+- **Logical:** SQL dump (portable)
+- **Physical:** File copy (faster restore)
+- **Incremental:** Only changed data
+
+**Example (PostgreSQL):**
+```bash
+# Logical backup
+pg_dump mydb > backup.sql
+
+# Physical backup
+pg_basebackup -D /backup -Ft -z
+
+# Restore
+pg_restore -d mydb backup.dump
+```
+
+---
+
+# 🚀 **Week 4: Production-Ready Database Systems**
+
+## 🔹 **36. How do you design a database for high availability?**
+
+**Answer:**
+Use a combination of:
+- **Replication:** Primary + multiple replicas
+- **Load Balancing:** Distribute reads across replicas
+- **Automatic Failover:** Promote replica to primary when primary fails
+- **Monitoring:** Health checks and alerts
+- **Backups:** Regular automated backups
+
+**Example Architecture:**
+```
+┌─────────────┐    ┌─────────────┐
+│   Primary   │───▶│  Replica 1  │
+│  (Writes)   │    │ (Reads)     │
+└─────────────┘    └─────────────┘
+       │                │
+       └─────────────┐  │
+                     ▼  ▼
+              ┌─────────────┐
+              │ Load Balancer │
+              └─────────────┘
+```
+
+---
+
+## 🔹 **37. What is Database Sharding at Scale?**
+
+**Answer:**
+At scale, sharding involves:
+- **Consistent Hashing:** Even data distribution
+- **Auto-rebalancing:** Automatic data redistribution
+- **Shard Metadata:** Tracking which data is where
+- **Cross-shard Queries:** Coordinating queries across shards
+
+**Challenges:**
+- Complex application logic
+- Cross-shard transactions are hard
+- Rebalancing requires careful planning
+
+---
+
+## 🔹 **38. How do you handle database migrations in production?**
+
+**Answer:**
+- **Version Control:** Keep migrations in Git
+- **Backward Compatibility:** Ensure old code works with new schema
+- **Zero-Downtime:** Use techniques like expand-contract
+- **Rollback Plan:** Always have a way to undo
+- **Testing:** Test migrations on staging first
+
+**Example Migration:**
+```ts
+export class AddUserRole1640000000000 implements MigrationInterface {
+  public async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(`
+      ALTER TABLE users ADD COLUMN role VARCHAR(20) DEFAULT 'user';
+    `);
+  }
+
+  public async down(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(`
+      ALTER TABLE users DROP COLUMN role;
+    `);
+  }
+}
+```
+
+---
+
+## 🔹 **39. What is Database Security?**
+
+**Answer:**
+Database security involves:
+- **Authentication:** Verifying user identity
+- **Authorization:** Controlling access permissions
+- **Encryption:** Protecting data at rest and in transit
+- **Auditing:** Logging all access and changes
+
+**PostgreSQL Security Features:**
+- **Roles and Permissions:** GRANT/REVOKE
+- **Row-Level Security:** RLS policies
+- **SSL/TLS:** Encrypted connections
+- **pgAudit:** Detailed audit logging
+
+---
+
+## 🔹 **40. How do you optimize database performance?**
+
+**Answer:**
+1. **Indexing:** Add appropriate indexes
+2. **Query Optimization:** Use EXPLAIN, avoid N+1 queries
+3. **Caching:** Implement multi-level caching
+4. **Connection Pooling:** Reuse connections
+5. **Partitioning:** Split large tables
+6. **Archiving:** Move old data to separate tables
+
+**Monitoring Queries:**
+```sql
+-- Slow queries
+SELECT query, total_time, calls
+FROM pg_stat_statements
+WHERE mean_time > 1000
+ORDER BY mean_time DESC;
+
+-- Cache hit ratio
+SELECT
+  sum(blks_hit) * 100 / (sum(blks_hit) + sum(blks_read)) as cache_hit_ratio
+FROM pg_stat_database;
+```
+
+---
+
+## 🔹 **41. Real-World Scenario: E-Commerce Database Design**
+
+**Question:** Design a database for an e-commerce platform that must handle:
+- 1M+ products
+- 100K+ daily orders
+- Real-time inventory
+- Global users
+
+**Key Considerations:**
+- **Sharding:** Shard by region or user_id
+- **Partitioning:** Partition orders by date
+- **Caching:** Cache product data, user sessions
+- **Replication:** Read replicas for product searches
+- **Indexing:** Composite indexes on common queries
+
+**Schema Highlights:**
+```sql
+-- Products table (sharded by category)
+CREATE TABLE products (
+  product_id BIGSERIAL PRIMARY KEY,
+  category_id INT,
+  name VARCHAR(255),
+  price DECIMAL(10,2),
+  inventory INT
+) PARTITION BY HASH (category_id);
+
+-- Orders table (partitioned by date)
+CREATE TABLE orders (
+  order_id BIGSERIAL PRIMARY KEY,
+  user_id BIGINT,
+  total DECIMAL(10,2),
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) PARTITION BY RANGE (created_at);
+```
+
+---
+
+## 🔹 **42. Advanced Indexing Strategies**
+
+**Question:** When should you use different index types?
+
+**Answer:**
+- **B-Tree:** Default, good for range queries (=, <, >, BETWEEN)
+- **Hash:** Fast equality lookups, small indexes
+- **GIN:** Arrays, full-text search, JSONB
+- **GiST:** Geometric data, text search with ranking
+- **BRIN:** Large tables with correlated data (logs, time-series)
+
+**Example:**
+```sql
+-- GIN for product tags
+CREATE INDEX idx_products_tags ON products USING GIN (tags);
+
+-- BRIN for log timestamps
+CREATE INDEX idx_logs_time ON system_logs USING BRIN (created_at);
+```
+
+---
+
+## 🔹 **43. Database Scaling Interview Questions**
+
+**Q1:** How would you scale a database from 1M to 1B users?
+
+**Q2:** What's the difference between horizontal and vertical scaling?
+
+**Q3:** How do you handle database migrations in a distributed system?
+
+**Q4:** What are the challenges of database sharding?
+
+**Q5:** How do you ensure data consistency across multiple database instances?
+
+---
+
+## 🔹 **44. Production Database Checklist**
+
+- [ ] **Monitoring:** Query performance, connection counts, disk usage
+- [ ] **Backups:** Automated daily backups with testing
+- [ ] **Security:** SSL, least privilege, audit logging
+- [ ] **High Availability:** Replication, failover, load balancing
+- [ ] **Performance:** Proper indexing, query optimization, caching
+- [ ] **Maintenance:** Regular vacuum, reindexing, updates
+- [ ] **Disaster Recovery:** Tested recovery procedures, RTO/RPO defined
+
+---
+
+## 🔹 **45. Final Interview Tips**
+
+**Preparation:**
+- Understand your database's architecture deeply
+- Practice explaining concepts with examples
+- Be ready for system design questions
+- Know trade-offs of different approaches
+
+**Common Questions:**
+- Design a database for [specific use case]
+- Optimize a slow query
+- Handle database scaling challenges
+- Explain ACID properties and isolation levels
+- Design for high availability and disaster recovery
+
+**Key Takeaways:**
+- **Normalization** reduces redundancy
+- **Indexing** speeds up queries
+- **Transactions** ensure consistency
+- **Replication** provides availability
+- **Partitioning/Sharding** enables scaling
+- **Caching** improves performance
+- **Security** protects data
+- **Monitoring** prevents issues
+
+**Remember:** Every design decision involves trade-offs. Always consider the specific requirements of your application!
